@@ -7,7 +7,23 @@ set(CMAKE_BUILD_TYPE Debug)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 include_directories(include)
+
+# Main executables
 add_executable(matching_engine
     main.cpp
     src/order_book.cpp
+)
+
+# Tests
+find_package(GTest REQUIRED)
+include_directories(${GTEST_INCLUDE_DIRS})
+
+add_executable(tests
+    tests/order_book_test.cpp
+    src/order_book.cpp
+)
+
+target_link_libraries(tests
+    GTest::GTest
+    GTest::Main
 )

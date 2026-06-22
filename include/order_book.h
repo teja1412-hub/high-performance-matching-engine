@@ -42,4 +42,5 @@ class OrderBook{
     uint64_t addOrder(uint64_t price, uint64_t quantity, Side type);
     bool cancelOrder(uint64_t order_id);
     const std::vector<Fill>& getFills() const;
+    bool hasOrder(uint64_t order_id)  const;
 };

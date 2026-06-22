@@ -102,3 +102,7 @@ bool OrderBook::cancelOrder(uint64_t order_id){
 const std::vector<Fill>& OrderBook::getFills() const{
     return fills;
 }
+
+bool OrderBook::hasOrder(uint64_t order_id) const{
+    return master_map.find(order_id)!=master_map.end();
+}
