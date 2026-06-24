@@ -3,7 +3,6 @@
 #include "order.h"
 #include <chrono>
 #include <cstdint>
-#include <memory>
 
 void OrderBook::matchOrder(){
     while(!buy_map.empty() && !ask_map.empty() && buy_map.begin()->first >= ask_map.begin()->first){
@@ -57,6 +56,7 @@ void OrderBook::removeOrder(uint64_t order_id){
         next_node->prev = prev_node;
     }
 
+    deallocateNode(master_map[order_id].node);
     master_map.erase(order_id);
     return;
 }
@@ -72,8 +72,11 @@ uint64_t OrderBook::addOrder(uint64_t price, uint64_t quantity, Side side){
 
     OrderEntry entry;
     entry.order = std::move(new_order);
-    entry.node = std::make_unique<Node>(id);
-    Node* raw_ptr = entry.node.get();
+    Node* raw_ptr = allocateNode(id);
+    if(!raw_ptr){
+        return 0;  //node_pool full failed creating of Order
+    }
+    entry.node = raw_ptr;
 
     master_map[id] = std::move(entry);
     
@@ -105,4 +108,28 @@ const std::vector<Fill>& OrderBook::getFills() const{
 
 bool OrderBook::hasOrder(uint64_t order_id) const{
     return master_map.find(order_id)!=master_map.end();
+}
+
+Node* OrderBook::allocateNode(uint64_t order_id){
+    if(free_list.empty())   return nullptr;
+
+    uint32_t index = free_list.top();
+    free_list.pop();
+    node_pool[index].order_id = order_id;
+    return &node_pool[index];
+}
+
+void OrderBook::deallocateNode(Node* ptr){
+    uint32_t index = ptr - &node_pool[0];
+    free_list.push(index);
+    ptr->next = nullptr;
+    ptr->prev = nullptr;
+    ptr->order_id = 0;
+}
+
+OrderBook::OrderBook(){
+    int i = POOL_SIZE;
+    while(i--){
+        free_list.push(i);    //0-based indexing
+    }
 }
