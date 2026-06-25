@@ -27,3 +27,18 @@ target_link_libraries(tests
     GTest::GTest
     GTest::Main
 )
+
+# Benchmarks
+find_package(benchmark REQUIRED)
+
+add_executable(benchmarks
+    benchmarks/bench_order_book.cpp
+    src/order_book.cpp
+)
+
+target_link_libraries(benchmarks
+    benchmark::benchmark
+    benchmark::benchmark_main
+)
+
+target_compile_options(benchmarks PRIVATE -O3)
