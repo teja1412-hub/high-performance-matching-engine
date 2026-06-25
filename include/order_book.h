@@ -8,7 +8,6 @@
 #include <map>
 #include <vector>
 #include <functional>
-#include <array>
 
 struct Node{
   uint64_t order_id;
@@ -35,9 +34,9 @@ class OrderBook{
     std::vector<Fill> fills;
 
     uint64_t counter=0;
-    static constexpr uint32_t POOL_SIZE = 10000;
+    static constexpr uint32_t POOL_SIZE = 1000000;
 
-    std::array<Node, POOL_SIZE> node_pool;
+    std::vector<Node> node_pool;
     std::stack<uint32_t> free_list; //stores upto 4billion
 
     void matchOrder();
@@ -46,7 +45,7 @@ class OrderBook{
     void deallocateNode(Node* ptr);
 
   public:
-    uint64_t addOrder(uint64_t price, uint64_t quantity, Side type);
+    uint64_t addOrder(uint64_t price, uint64_t quantity, Side side);
     bool cancelOrder(uint64_t order_id);
     const std::vector<Fill>& getFills() const;
     bool hasOrder(uint64_t order_id)  const;

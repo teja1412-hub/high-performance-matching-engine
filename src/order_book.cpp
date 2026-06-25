@@ -127,7 +127,7 @@ void OrderBook::deallocateNode(Node* ptr){
     ptr->order_id = 0;
 }
 
-OrderBook::OrderBook(){
+OrderBook::OrderBook() : node_pool(POOL_SIZE){
     int i = POOL_SIZE;
     while(i--){
         free_list.push(i);    //0-based indexing
