@@ -28,6 +28,19 @@ target_link_libraries(tests
     GTest::Main
 )
 
+# Ring Buffer single-thread tests
+add_executable(ring_buffer_manual_test
+    src/ring_buffer_manual_test.cpp
+)
+target_link_libraries(ring_buffer_manual_test pthread)
+
+# Ring bUffer concurrency tests
+add_executable(ring_buffer_concurrent_test
+    src/ring_buffer_concurrent_test.cpp
+)
+target_link_libraries(ring_buffer_concurrent_test pthread)
+target_compile_options(ring_buffer_concurrent_test PRIVATE -O2)
+
 # Benchmarks
 find_package(benchmark REQUIRED)
 
@@ -42,3 +55,19 @@ target_link_libraries(benchmarks
 )
 
 target_compile_options(benchmarks PRIVATE -O3)
+
+add_executable(bench_ring_buffer
+    benchmarks/bench_ring_buffer.cpp
+)
+target_link_libraries(bench_ring_buffer
+    benchmark::benchmark
+    benchmark::benchmark_main
+    pthread
+)
+target_compile_options(bench_ring_buffer PRIVATE -O3)
+
+add_executable(ring_buffer_throughput
+    benchmarks/ring_buffer_throughput.cpp
+)
+target_link_libraries(ring_buffer_throughput pthread)
+target_compile_options(ring_buffer_throughput PRIVATE -O3)
