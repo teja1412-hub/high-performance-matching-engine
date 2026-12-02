@@ -9,3 +9,4 @@ compile_commands.json
 check
 test
 concurrent_test
+.vscode/
