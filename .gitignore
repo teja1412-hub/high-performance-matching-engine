@@ -4,3 +4,8 @@ build/
 .cache/
 compile_commands.json
 .vscode/c_cpp_properties.json
+
+# Compiled executables
+check
+test
+concurrent_test
