@@ -1,7 +1,6 @@
 # High-Performance Matching Engine
 
-A high-performance Limit Order Book and matching engine implemented in C++17, 
-designed to mirror the core architecture of real-world HFT systems.
+A high-performance Limit Order Book and matching engine in C++17, with a lock-free SPSC ring buffer for decoupling market data ingestion from order matching, designed to mirror the core architecture of real-world HFT systems.
 
 ![C++17](https://img.shields.io/badge/C%2B%2B-17-blue)
 ![CMake](https://img.shields.io/badge/CMake-3.15+-green)
@@ -160,6 +159,57 @@ make
 ./benchmarks
 ```
 
+## Lock-Free SPSC Ring Buffer
+
+A single-producer single-consumer lock-free queue (`include/spsc_ring_buffer.h`), built to
+decouple market data ingestion (producer thread) from order matching (consumer thread)
+without locks or blocking.
+
+### Design
+- **Fixed-size `std::array<T, Capacity>`** with no heap allocation. Capacity must be a power
+  of 2 (enforced via `static_assert`) so slot addressing is a bitmask (`index & (Capacity-1)`)
+  instead of a modulo.
+- **Unbounded monotonic indices:** `write_index_` and `read_index_` only ever increase.
+  Full = `write - read == Capacity`, empty = `write == read`. This resolves the classic
+  full/empty ambiguity of circular buffers without wasting a slot. With 64-bit indices,
+  overflow would take thousands of years at current throughput.
+- **Single writer per index:** only the producer writes `write_index_` and only the consumer
+  writes `read_index_`, so no CAS loops are needed.
+- **Cache-line alignment:** each index is `alignas(64)` to prevent false sharing between
+  the producer's and consumer's hot variables.
+
+### Memory ordering
+- The producer writes the slot, then publishes it with a `release` store to `write_index_`.
+- The consumer `acquire`-loads `write_index_` before reading the slot, which guarantees it
+  sees the fully written data.
+- The same pairing in reverse (`release` on `read_index_`, `acquire` in the producer) prevents
+  the producer from overwriting a slot before the consumer has finished reading it.
+- Each thread reads its *own* index with `relaxed`, since no other thread writes it.
+- `seq_cst` would also be correct, but it enforces a global order that this handoff doesn't need.
+
+### Benchmarks
+Linux (WSL2), `-O3`, 20 x 2.8 GHz, L2 1280 KiB, L3 24576 KiB.
+
+| Benchmark | Result |
+|---|---|
+| Single-threaded push+pop (Google Benchmark) | 1.56 ns/op, ~649M ops/sec |
+| Two-thread throughput (capacity 262144, 10M items, wall-clock) | 4.26 ns/op, ~235M items/sec |
+
+The two-thread figure is throughput (total time / items), not per-message latency. A
+multi-threaded body proved unstable under Google Benchmark's harness, so concurrent
+throughput is measured with a standalone `std::chrono` harness (`benchmarks/ring_buffer_throughput.cpp`).
+
+### Correctness
+`ring_buffer_concurrent_test` pushes 10M sequential values through a 1024-slot buffer
+and verifies the consumer receives every value, in order, with no loss or corruption.
+`ring_buffer_manual_test` covers full/empty edge cases single-threaded.
+
+### Planned improvements
+- **Align `buffer_` to a cache line.** It currently starts on the same line as `read_index_`.
+- **Cached indices.** Each side keeps a local copy of the other's index and reloads it only
+  when the buffer appears full or empty, cutting cross-core cache-line traffic.
+- **Pinned-core benchmarking** (same-core vs cross-core) and per-message latency measurement.
+
 ## Known Limitations
 
 - **Price level storage:** `std::map` uses a red-black tree - O(log n) insertion 
@@ -170,9 +220,11 @@ make
   per insertion. A custom open-addressing hash map with a pool allocator would 
   eliminate this overhead.
 
-- **Single-threaded:** No network thread, risk management layer, or order gateway. 
-  A production system would use an SPSC ring buffer to pass messages between 
-  the network thread and matching engine thread without locks.
+- **Pipeline integration in progress:** the ring buffer and matching engine are each built
+  and verified independently. Integration design: the producer copies raw message bytes
+  into the buffer; the consumer pops, reinterprets them as an `Order` with no copy, and
+  dispatches to `addOrder`/`cancelOrder` based on an `Op` tag. Merging this into the
+  pipeline is the next step.
 
 - **Fixed pool size:** Node pool is pre-allocated at 1,000,000 slots. Orders are 
   rejected if pool is exhausted. Production systems size the pool based on 
